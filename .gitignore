@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+*.db
+*.db-shm
+*.db-wal
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
