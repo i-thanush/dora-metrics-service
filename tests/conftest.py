@@ -11,7 +11,7 @@ import pytest
 from dora_service.app import create_app
 from dora_service.config import Settings
 from dora_service.db import open_database
-from dora_service.summarizer import ClaudeSummarizer
+from dora_service.summarizer import DEFAULT_MODEL, LLMSummarizer
 
 from .asgi_client import AsgiClient
 
@@ -52,7 +52,7 @@ def _fake_transport(calls: list[Any], status: int = 200) -> Any:
         if status != 200:
             return status, b'{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}'
         reply = {
-            "model": "claude-opus-5-5",
+            "model": DEFAULT_MODEL,
             "content": [{"type": "text", "text": "- One failed release caused an incident."}],
             "usage": {"input_tokens": 100, "output_tokens": 20},
         }
@@ -64,7 +64,7 @@ def _fake_transport(calls: list[Any], status: int = 200) -> Any:
 @pytest.fixture
 def summary_client(database: str) -> Iterator[tuple[AsgiClient, list[Any]]]:
     calls: list[Any] = []
-    summarizer = ClaudeSummarizer("sk-test", transport=_fake_transport(calls), sleep=lambda _s: None)
+    summarizer = LLMSummarizer("sk-test", transport=_fake_transport(calls), sleep=lambda _s: None)
     app = create_app(Settings(database=database, api_keys=frozenset({API_KEY})), summarizer=summarizer)
     yield AsgiClient(app), calls
     app.state.db.close()
@@ -72,7 +72,7 @@ def summary_client(database: str) -> Iterator[tuple[AsgiClient, list[Any]]]:
 
 @pytest.fixture
 def failing_summary_client() -> Iterator[AsgiClient]:
-    summarizer = ClaudeSummarizer(
+    summarizer = LLMSummarizer(
         "sk-test", transport=_fake_transport([], status=429), sleep=lambda _s: None, max_retries=0
     )
     app = create_app(Settings(database=_memory_db(), api_keys=frozenset({API_KEY})), summarizer=summarizer)

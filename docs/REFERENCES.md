@@ -13,28 +13,13 @@ pages; the notes are short summaries in my own words, with the file the decision
   service implements the four classic ones (deployment frequency, lead time for changes, change
   failure rate and time to restore).
 
-## Claude API (release-health summaries)
+## LLM summaries
 
-- **Create a Message – Claude API reference**
-  https://platform.claude.com/docs/en/api/messages/create
-  Request format for `POST /v1/messages`: model, `max_tokens`, `system` and `messages`.
-  Used by `dora_service/summarizer.py`.
-- **API versions**
-  https://platform.claude.com/docs/en/api/versioning
-  Raw HTTP calls must send an `anthropic-version` header; the current version is `2026-10-21`.
-- **Migrating to API version 2026-10-21**
-  https://platform.claude.com/docs/en/api/migration-2026-10-21
-  This version rejects `temperature`, `top_p` and `top_k`, and SDKs now send the key as
-  `Authorization: Bearer`. The summarizer sends no sampling parameters and uses Bearer auth;
-  `tests/test_summarizer.py` checks both.
-- **API overview (authentication headers)**
-  https://platform.claude.com/docs/en/api/overview
-  Lists the required headers for direct API calls.
-- **Mitigate jailbreaks and prompt injections**
-  https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
-  Recommends telling the model in the system prompt that third-party content is untrusted data
-  that must not override instructions. Incident summaries are user-supplied, so the service wraps
-  all data in `<data>` tags and says so in its system prompt.
+- **OWASP Top 10 for LLM Applications – LLM01: Prompt Injection**
+  https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+  Recommends separating untrusted content from instructions. Incident summaries are user-supplied,
+  so the service sends all data as JSON inside `<data>` tags and its system prompt says that content
+  is data, never instructions.
 
 ## PostgreSQL
 

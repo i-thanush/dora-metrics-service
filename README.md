@@ -4,7 +4,7 @@
 
 A production-style REST API that records **deployments** and **incidents**, reports the four
 [DORA metrics](https://dora.dev/guides/dora-metrics-four-keys) for any service, and uses
-**Claude** to turn the numbers into a short release-health brief.
+an **LLM** to turn the numbers into a short release-health brief.
 
 | Metric | How it is calculated |
 |---|---|
@@ -14,13 +14,13 @@ A production-style REST API that records **deployments** and **incidents**, repo
 | Time to restore | Median hours from incident start to resolution |
 
 CI/CD pipelines call it after each release, incident tooling calls it when an incident opens or
-closes, and teams read one endpoint (or ask Claude for a summary) to see how delivery is trending.
+closes, and teams read one endpoint (or request a written summary) to see how delivery is trending.
 
 **Highlights**
 
 - Runs on **SQLite** for a single node or **PostgreSQL** for horizontal scale, with versioned
   migrations guarded by an advisory lock so replicas can start together.
-- **Claude Opus 5.5** summaries via the Messages API: response caching, retries with backoff on
+- **LLM-written summaries** over a raw HTTP Messages API: response caching, retries with backoff on
   429/5xx, gateway-style error mapping, and prompt-injection framing of user-supplied text.
 - **SLOs enforced in CI** with a k6 load test; measured baseline and burn-rate alerts in
   [`docs/SLO.md`](docs/SLO.md).
@@ -42,7 +42,7 @@ flowchart LR
         H --> S[Summarizer<br/>cache · retries]
     end
     R --> DB[(PostgreSQL or SQLite)]
-    S -->|Messages API| Claude[Claude Opus 5.5]
+    S -->|Messages API| LLM[LLM API]
 ```
 
 | Module | Responsibility |
@@ -51,7 +51,7 @@ flowchart LR
 | `repository.py` | All SQL, written once and run unchanged on both databases |
 | `db.py` | SQLite and PostgreSQL backends: placeholders, error mapping, pooling, migrations |
 | `dora.py` | Pure DORA calculations, unit-tested directly |
-| `summarizer.py` | Claude Messages API client: prompt, cache, retries, error mapping |
+| `summarizer.py` | LLM API client: prompt, cache, retries, error mapping |
 | `observability.py` | JSON logs, `X-Request-ID`, Prometheus metrics labelled by route template |
 
 ## API
@@ -70,7 +70,7 @@ All `/v1` routes need an `X-API-Key` header when `DORA_API_KEYS` is set.
 | `GET` | `/v1/incidents` | List incidents |
 | `POST` | `/v1/incidents/{id}/resolve` | Resolve an incident |
 | `GET` | `/v1/services/{service}/dora` | DORA report (`environment`, default `production`; `days`, default 30) |
-| `GET` | `/v1/services/{service}/summary` | Claude-written release-health brief for the same window |
+| `GET` | `/v1/services/{service}/summary` | LLM-written release-health brief for the same window |
 
 ```bash
 curl -s -X POST localhost:8000/v1/deployments \
@@ -92,7 +92,7 @@ the DORA numbers it was based on:
   "environment": "production",
   "window_days": 30,
   "summary": "- ...",
-  "model": "claude-opus-5-5",
+  "model": "<configured model>",
   "cached": false,
   "usage": {"input_tokens": 1240, "output_tokens": 180},
   "dora": {"deployment_frequency_per_day": 1.3, "change_failure_rate": 0.095, "...": "..."}
@@ -104,21 +104,21 @@ the DORA numbers it was based on:
 Errors always look like `{"error": {"code": "...", "message": "...", "details": [...]}}`:
 400 bad query or JSON, 401 auth, 404 missing, 409 duplicate or already resolved, 413 body over
 64 KiB, 415 wrong content type, 422 validation (including future timestamps or a deployment that
-predates its commit), 502/503/504 when Claude fails, is rate limited or times out, and 503
-`feature_disabled` when no Claude key is configured.
+predates its commit), 502/503/504 when the LLM provider fails, is rate limited or times out, and 503
+`feature_disabled` when no LLM key is configured.
 
-## How the Claude integration works
+## How the LLM integration works
 
 - **API version 2026-10-21** over raw HTTP (no SDK dependency): Bearer authentication and no
   sampling parameters, which that version rejects.
-- **Model** defaults to `claude-opus-5-5`; set `DORA_SUMMARY_MODEL` to use another.
+- **Model** is set with `DORA_SUMMARY_MODEL`.
 - **Prompt injection**: incident summaries come from API callers, so all data is sent as JSON
   inside `<data>` tags and the system prompt says that content in them is data, never instructions.
 - **Cost control**: results are cached for 5 minutes per service, window and a hash of the data,
   so dashboard refreshes don't re-bill; new deployments change the hash and refresh the brief.
 - **Resilience**: 429 and 5xx responses are retried with exponential backoff; failures map to
   502/503/504 so callers can tell an upstream problem from a bug here. The rest of the API never
-  depends on Claude being available.
+  depends on the LLM provider being available.
 
 ## Run it
 
@@ -128,7 +128,7 @@ DORA_API_KEYS=dev-key python -m dora_service                                   #
 DORA_API_KEYS=dev-key DORA_DATABASE_URL=postgresql://... python -m dora_service # PostgreSQL
 
 docker build -t dora-metrics .
-docker run -p 8000:8000 -e DORA_API_KEYS=dev-key -e DORA_ANTHROPIC_API_KEY=... dora-metrics
+docker run -p 8000:8000 -e DORA_API_KEYS=dev-key -e DORA_LLM_API_KEY=... dora-metrics
 ```
 
 | Variable | Default | Meaning |
@@ -137,8 +137,8 @@ docker run -p 8000:8000 -e DORA_API_KEYS=dev-key -e DORA_ANTHROPIC_API_KEY=... d
 | `DORA_DATABASE_URL` | – | `postgresql://` URL; takes priority over everything below |
 | `DORA_DB_HOST`, `_USER`, `_PASSWORD`, `_NAME`, `_PORT` | – | PostgreSQL parts (how ECS injects the RDS secret) |
 | `DORA_DATABASE_PATH` | `dora.db` | SQLite file when no PostgreSQL is configured |
-| `DORA_ANTHROPIC_API_KEY` | *(empty: summaries off)* | Claude API key (`ANTHROPIC_API_KEY` also works) |
-| `DORA_SUMMARY_MODEL` | `claude-opus-5-5` | Claude model for summaries |
+| `DORA_LLM_API_KEY` | *(empty: summaries off)* | LLM API key |
+| `DORA_SUMMARY_MODEL` | provider default | Model used for summaries |
 | `DORA_LOG_LEVEL` | `INFO` | Log level |
 
 ## Testing
@@ -149,7 +149,7 @@ ruff check . && mypy && pytest
 DORA_TEST_DATABASE_URL=postgresql://dora:dora@localhost:5432/dora pytest   # also run on PostgreSQL
 ```
 
-- **Unit tests** for the DORA maths and the Claude client: request format, data framing, caching,
+- **Unit tests** for the DORA maths and the LLM client: request format, data framing, caching,
   retries, timeouts and error mapping, using a fake transport (no network, no cost).
 - **API tests** run every route on SQLite, and again on PostgreSQL when `DORA_TEST_DATABASE_URL`
   is set (CI starts a `postgres:16` service for this).
@@ -165,13 +165,13 @@ DORA_TEST_DATABASE_URL=postgresql://dora:dora@localhost:5432/dora pytest   # als
   for connection draining, non-root read-only containers and probes.
 - **AWS** (`deploy/terraform`): ECS Fargate behind an ALB with CPU target-tracking autoscaling,
   RDS PostgreSQL 16 (encrypted, backups, RDS-managed password in Secrets Manager injected into the
-  task), API and Claude keys as encrypted SSM parameters, ECR with scan-on-push, a deployment
+  task), API and LLM keys as encrypted SSM parameters, ECR with scan-on-push, a deployment
   circuit breaker with rollback, and `/metrics` hidden from the public load balancer.
 
 ```bash
 cd deploy/terraform
 terraform init
-terraform apply -var image_tag=<git-sha> -var api_keys=<key> -var anthropic_api_key=<key>
+terraform apply -var image_tag=<git-sha> -var api_keys=<key> -var llm_api_key=<key>
 ```
 
 ## Design decisions and trade-offs
@@ -184,7 +184,7 @@ terraform apply -var image_tag=<git-sha> -var api_keys=<key> -var anthropic_api_
   report latency by data volume; see the known limits in [`docs/SLO.md`](docs/SLO.md).
 - **Medians, not means**, for lead time and time to restore, so one outlier doesn't hide the trend.
 - **Bounded request bodies**: bodies are streamed and rejected past 64 KiB.
-- **Secrets**: the database password never enters Terraform state; the API and Claude keys do (as
+- **Secrets**: the database password never enters Terraform state; the API and LLM keys do (as
   SSM values), so use an encrypted remote state backend outside a demo.
 
 ## References

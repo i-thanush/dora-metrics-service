@@ -35,7 +35,7 @@ class Settings:
     api_keys: frozenset[str] = field(default_factory=frozenset, repr=False)
     log_level: str = "INFO"
     max_page_size: int = 200
-    anthropic_api_key: str = field(default="", repr=False)
+    llm_api_key: str = field(default="", repr=False)
     summary_model: str = DEFAULT_MODEL
 
     @property
@@ -48,6 +48,6 @@ class Settings:
             database=_database_from_env(),
             api_keys=_split_keys(os.getenv("DORA_API_KEYS", "")),
             log_level=os.getenv("DORA_LOG_LEVEL", "INFO").upper(),
-            anthropic_api_key=os.getenv("DORA_ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_API_KEY") or "",
+            llm_api_key=os.getenv("DORA_LLM_API_KEY") or "",
             summary_model=os.getenv("DORA_SUMMARY_MODEL", DEFAULT_MODEL),
         )

@@ -3,7 +3,7 @@
 #   kubectl create secret generic dora-metrics \
 #     --from-literal=database-url='postgresql://dora:...@postgres:5432/dora' \
 #     --from-literal=api-keys='key1,key2' \
-#     --from-literal=anthropic-api-key='...'
+#     --from-literal=llm-api-key='...'
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -63,9 +63,9 @@ spec:
             - name: DORA_API_KEYS
               valueFrom:
                 secretKeyRef: { name: dora-metrics, key: api-keys }
-            - name: DORA_ANTHROPIC_API_KEY
+            - name: DORA_LLM_API_KEY
               valueFrom:
-                secretKeyRef: { name: dora-metrics, key: anthropic-api-key, optional: true }
+                secretKeyRef: { name: dora-metrics, key: llm-api-key, optional: true }
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 10

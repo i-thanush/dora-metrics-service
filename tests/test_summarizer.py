@@ -5,7 +5,14 @@ from typing import Any
 
 import pytest
 
-from dora_service.summarizer import API_VERSION, DEFAULT_MODEL, ClaudeSummarizer, SummaryError
+from dora_service.summarizer import (
+    API_URL,
+    API_VERSION,
+    DEFAULT_MODEL,
+    VERSION_HEADER,
+    LLMSummarizer,
+    SummaryError,
+)
 
 PAYLOAD = {
     "service": "checkout-api",
@@ -37,19 +44,19 @@ class FakeTransport:
         return nxt
 
 
-def make(transport: FakeTransport, **kw: Any) -> ClaudeSummarizer:
-    return ClaudeSummarizer("sk-test", transport=transport, sleep=lambda _s: None, **kw)
+def make(transport: FakeTransport, **kw: Any) -> LLMSummarizer:
+    return LLMSummarizer("sk-test", transport=transport, sleep=lambda _s: None, **kw)
 
 
 def test_request_follows_current_api_version() -> None:
     t = FakeTransport(ok_response())
     make(t).summarize(PAYLOAD)
     call = t.calls[0]
-    assert call["url"] == "https://api.anthropic.com/v1/messages"
+    assert call["url"] == API_URL
     assert call["headers"]["Authorization"] == "Bearer sk-test"
-    assert call["headers"]["anthropic-version"] == API_VERSION == "2026-10-21"
+    assert call["headers"][VERSION_HEADER] == API_VERSION
     body = call["body"]
-    assert body["model"] == DEFAULT_MODEL == "claude-opus-5-5"
+    assert body["model"] == DEFAULT_MODEL
     # sampling parameters are rejected by API version 2026-10-21
     assert not {"temperature", "top_p", "top_k"} & body.keys()
 

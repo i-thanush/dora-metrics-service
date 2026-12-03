@@ -72,7 +72,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 data "aws_iam_policy_document" "read_api_keys" {
   statement {
     actions   = ["ssm:GetParameters"]
-    resources = concat([aws_ssm_parameter.api_keys.arn], aws_ssm_parameter.anthropic_api_key[*].arn)
+    resources = concat([aws_ssm_parameter.api_keys.arn], aws_ssm_parameter.llm_api_key[*].arn)
   }
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
@@ -93,12 +93,12 @@ resource "aws_ssm_parameter" "api_keys" {
   value = var.api_keys
 }
 
-# Optional: only created when a Claude API key is supplied (SSM rejects empty values).
-resource "aws_ssm_parameter" "anthropic_api_key" {
-  count = nonsensitive(var.anthropic_api_key == "") ? 0 : 1
-  name  = "/${var.name}/anthropic-api-key"
+# Optional: only created when an LLM API key is supplied (SSM rejects empty values).
+resource "aws_ssm_parameter" "llm_api_key" {
+  count = nonsensitive(var.llm_api_key == "") ? 0 : 1
+  name  = "/${var.name}/llm-api-key"
   type  = "SecureString"
-  value = var.anthropic_api_key
+  value = var.llm_api_key
 }
 
 # ---- networking --------------------------------------------------------------
@@ -279,7 +279,7 @@ resource "aws_ecs_task_definition" "this" {
           { name = "DORA_DB_USER", valueFrom = "${local.db_secret}:username::" },
           { name = "DORA_DB_PASSWORD", valueFrom = "${local.db_secret}:password::" },
         ],
-        [for p in aws_ssm_parameter.anthropic_api_key : { name = "DORA_ANTHROPIC_API_KEY", valueFrom = p.arn }],
+        [for p in aws_ssm_parameter.llm_api_key : { name = "DORA_LLM_API_KEY", valueFrom = p.arn }],
       )
       logConfiguration = {
         logDriver = "awslogs"

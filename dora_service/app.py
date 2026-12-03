@@ -24,7 +24,7 @@ from .dora import compute_dora
 from .models import NAME_PATTERN, DeploymentIn, IncidentIn, IncidentResolve
 from .observability import Metrics, RequestContextMiddleware, configure_logging
 from .repository import ConflictError, InvalidReferenceError, NotFoundError, Repository
-from .summarizer import ClaudeSummarizer, SummaryError
+from .summarizer import LLMSummarizer, SummaryError
 
 MAX_BODY_BYTES = 64 * 1024
 
@@ -41,13 +41,13 @@ def _error(status: int, code: str, message: str, details: Any = None) -> JSONRes
     return JSONResponse(body, status_code=status)
 
 
-def create_app(settings: Settings | None = None, summarizer: ClaudeSummarizer | None = None) -> Starlette:
+def create_app(settings: Settings | None = None, summarizer: LLMSummarizer | None = None) -> Starlette:
     settings = settings or Settings.from_env()
     logger = configure_logging(settings.log_level)
     db = open_database(settings.database)
     db.migrate()
-    if summarizer is None and settings.anthropic_api_key:
-        summarizer = ClaudeSummarizer(settings.anthropic_api_key, settings.summary_model)
+    if summarizer is None and settings.llm_api_key:
+        summarizer = LLMSummarizer(settings.llm_api_key, settings.summary_model)
     repo = Repository(db)
     metrics = Metrics()
 
@@ -220,7 +220,7 @@ def create_app(settings: Settings | None = None, summarizer: ClaudeSummarizer | 
         authorize(request)
         if summarizer is None:
             raise ApiError(
-                503, "feature_disabled", "set DORA_ANTHROPIC_API_KEY to enable Claude summaries"
+                503, "feature_disabled", "set DORA_LLM_API_KEY to enable LLM summaries"
             )
         service = request.path_params["service"]
         if not re.fullmatch(NAME_PATTERN, service):

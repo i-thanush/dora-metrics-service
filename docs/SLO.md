@@ -13,7 +13,7 @@ These are the targets the service is built and tested against. The load test in
 | Summary latency | p95 of `GET /v1/services/{service}/summary` on a cache miss | p95 < 30 s (bounded by the model call) |
 
 A 99.9% objective allows about **43 minutes** of errors in 30 days. Summaries are a
-best-effort feature: when Claude is rate limited or unavailable the endpoint returns 503/502,
+best-effort feature: when the LLM provider is rate limited or unavailable the endpoint returns 503/502,
 the rest of the API is unaffected, and those responses are excluded from the availability SLI.
 
 ## Measured baseline

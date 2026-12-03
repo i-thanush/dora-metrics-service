@@ -27,8 +27,8 @@ variable "allowed_cidrs" {
   default     = ["0.0.0.0/0"]
 }
 
-variable "anthropic_api_key" {
-  description = "Claude API key for /summary. Leave empty to disable summaries."
+variable "llm_api_key" {
+  description = "LLM API key for /summary. Leave empty to disable summaries."
   type        = string
   default     = ""
   sensitive   = true

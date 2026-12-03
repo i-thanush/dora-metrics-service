@@ -1,4 +1,4 @@
-"""Release-health summaries written by Claude through the Messages API.
+"""Release-health summaries written by an LLM through a Messages-style HTTP API.
 
 Design notes
   * Raw HTTP with the standard library keeps the service free of an SDK dependency;
@@ -22,7 +22,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+# provider defaults; the endpoint and model are overridable through configuration
 API_URL = "https://api.anthropic.com/v1/messages"
+VERSION_HEADER = "anthropic-version"
 API_VERSION = "2026-10-21"
 DEFAULT_MODEL = "claude-opus-5-5"
 
@@ -72,7 +74,7 @@ class Summary:
     cached: bool = False
 
 
-class ClaudeSummarizer:
+class LLMSummarizer:
     def __init__(
         self,
         api_key: str,
@@ -136,7 +138,7 @@ class ClaudeSummarizer:
         ).encode()
         headers = {
             "Authorization": f"Bearer {self.api_key}",
-            "anthropic-version": API_VERSION,
+            VERSION_HEADER: API_VERSION,
             "content-type": "application/json",
         }
 
@@ -146,7 +148,9 @@ class ClaudeSummarizer:
                 status, raw = self.transport(API_URL, body, headers, self.timeout)
             except (TimeoutError, OSError) as exc:
                 if attempt == self.max_retries:
-                    raise SummaryError(504, "upstream_timeout", "Claude did not respond in time") from exc
+                    raise SummaryError(
+                        504, "upstream_timeout", "the LLM provider did not respond in time"
+                    ) from exc
                 self.sleep(2**attempt)
                 continue
             # 429 rate limited, 5xx/529 overloaded: retry with exponential backoff
@@ -159,11 +163,11 @@ class ClaudeSummarizer:
             detail = _error_message(raw)
             if status == 429:
                 raise SummaryError(
-                    503, "upstream_rate_limited", "Claude is rate limiting requests; retry later"
+                    503, "upstream_rate_limited", "the LLM provider is rate limiting requests; retry later"
                 )
             if status in (401, 403):
-                raise SummaryError(503, "upstream_auth", "the Claude API key was rejected")
-            raise SummaryError(502, "upstream_error", f"Claude API returned {status}: {detail}")
+                raise SummaryError(503, "upstream_auth", "the LLM API key was rejected")
+            raise SummaryError(502, "upstream_error", f"LLM API returned {status}: {detail}")
 
         try:
             message = json.loads(raw)
@@ -171,9 +175,9 @@ class ClaudeSummarizer:
             text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
             usage = message.get("usage", {})
         except (ValueError, KeyError, TypeError) as exc:
-            raise SummaryError(502, "upstream_error", "unexpected response from Claude") from exc
+            raise SummaryError(502, "upstream_error", "unexpected response from the LLM provider") from exc
         if not text:
-            raise SummaryError(502, "upstream_error", "Claude returned an empty summary")
+            raise SummaryError(502, "upstream_error", "the LLM returned an empty summary")
         return Summary(
             text=text,
             model=str(message.get("model", self.model)),

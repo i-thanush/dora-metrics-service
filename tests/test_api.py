@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from dora_service.summarizer import DEFAULT_MODEL
+
 from .asgi_client import AsgiClient
 
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -265,7 +267,7 @@ def test_method_not_allowed_uses_route_template(client: AsgiClient, auth: dict) 
     assert 'route="/v1/deployments",status="405"' in client.get("/metrics").text
 
 
-# ---- Claude summaries ----------------------------------------------------
+# ---- LLM summaries ----------------------------------------------------
 def test_summary_disabled_without_api_key(client: AsgiClient, auth: dict) -> None:
     r = client.get("/v1/services/checkout-api/summary", headers=auth)
     assert r.status == 503 and r.json()["error"]["code"] == "feature_disabled"
@@ -289,7 +291,7 @@ def test_summary_endpoint(summary_client: tuple[AsgiClient, list], auth: dict) -
     assert r.status == 200, r.text
     body = r.json()
     assert body["summary"].startswith("- ")
-    assert body["model"] == "claude-opus-5-5"
+    assert body["model"] == DEFAULT_MODEL
     assert body["dora"]["change_failure_rate"] == 1.0
     assert body["usage"] == {"input_tokens": 100, "output_tokens": 20}
 
