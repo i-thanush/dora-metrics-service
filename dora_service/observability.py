@@ -89,7 +89,7 @@ class Metrics:
             ]
             for (method, route), buckets in sorted(self.latency_buckets.items()):
                 labels = f'method="{method}",route="{route}"'
-                for bound, count in zip(BUCKETS, buckets):
+                for bound, count in zip(BUCKETS, buckets, strict=True):
                     lines.append(
                         f'http_request_duration_seconds_bucket{{{labels},le="{bound}"}} {count}'
                     )

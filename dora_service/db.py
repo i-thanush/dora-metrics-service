@@ -146,7 +146,8 @@ class SqliteDatabase:
                 if version in done:
                     continue
                 conn.executescript(
-                    f"BEGIN; {script} INSERT INTO schema_migrations VALUES ({version}); COMMIT;"
+                    # script is a constant from this module and version an int from enumerate()
+                    f"BEGIN; {script} INSERT INTO schema_migrations VALUES ({version}); COMMIT;"  # noqa: S608
                 )
         finally:
             conn.close()

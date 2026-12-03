@@ -19,6 +19,7 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]  # test keys, subprocess and urllib use are intentional
+"loadtest/*" = ["S"]  # load generator: non-crypto randomness and URLs from the command line
 
 [tool.mypy]
 strict = true

@@ -150,10 +150,9 @@ class ClaudeSummarizer:
                 self.sleep(2**attempt)
                 continue
             # 429 rate limited, 5xx/529 overloaded: retry with exponential backoff
-            if status == 429 or status >= 500:
-                if attempt < self.max_retries:
-                    self.sleep(2**attempt)
-                    continue
+            if (status == 429 or status >= 500) and attempt < self.max_retries:
+                self.sleep(2**attempt)
+                continue
             break
 
         if status != 200:
