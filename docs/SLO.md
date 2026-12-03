@@ -27,8 +27,15 @@ machine that was also running the load generator (16 concurrent clients, 70% rea
 | `POST /v1/deployments` | 97 req/s | 32 ms | 56 ms | 80 ms | 0 |
 | `GET /v1/services/{service}/dora` | 225 req/s | 46 ms | 132 ms | 183 ms | 0 |
 
-Both are inside the objectives with headroom. CI runs the k6 scenario (20 writes/s and
-50 reads/s for 60 s) against the built container on every push.
+Both are inside the objectives with headroom.
+
+CI runs the k6 scenario (20 writes/s and 50 reads/s for 60 s) against the built container on
+every push. The first run on GitHub Actions (3 Dec 2026, SQLite, one container):
+
+| Scenario | p95 | p99 | Failed requests | Checks |
+|---|---|---|---|---|
+| Writes (`POST /v1/deployments`) | 4.23 ms | 9.49 ms | 0% | 4,200 / 4,200 passed (both scenarios) |
+| Reads (`GET .../dora`) | 4.10 ms | 4.77 ms | 0% | |
 
 ## Alerting (Prometheus)
 
